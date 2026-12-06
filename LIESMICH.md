@@ -28,9 +28,21 @@ Zeigt auf dem iPad die Züge, die vor dem Wohnzimmerfenster (Moselstrecke zwisch
 
 ## Pflege (macht der Bewohner)
 
-- **Zugmodelle & Fotos**: Zahnrad → *Zugmodelle & Fotos*. Pro Modell Linien eintragen (z. B. „RE 11“), Foto wählen, technische Daten ergänzen. Die zwei vorhandenen Modelle sind Startwerte und sollten geprüft werden.
-- **Kalibrieren**: Wenn ein Zug genau vor dem Fenster ist, auf **„Zug am Fenster“** tippen. Die App merkt sich die letzten Beobachtungen je Richtung und nimmt den Mittelwert (Median). Nach ein paar Zügen pro Richtung stimmt die Zeit gut.
-- **Unbekannte Züge**: Kommt ein Zug, den die App nicht kennt (z. B. Güterzug), ebenfalls „Zug am Fenster“ tippen. Er wird mit Uhrzeit notiert.
+- **Zugmodelle & Fotos**: Zahnrad → *Zugmodelle & Fotos*. Vier Fahrzeuge sind vorbelegt (KISS, Coradia Continental, FLIRT 3 XL, FLIRT 3). Fährt eine Linie vorbei, die noch kein Modell hat, erscheint dort ein Knopf „+ Linie“.
+- **Zug am Fenster**: Genau dann tippen, wenn ein Zug mittig vor dem Fenster ist.
+  - Die Anzeige springt sofort auf „Jetzt“, danach „Bestätigt vorbei vor …“.
+  - Kommen mehrere Züge in Frage, fragt Railview: „Welcher Zug fährt gerade vorbei?“
+  - Railview lernt daraus je Linie und Richtung. Erst nach mehreren Beobachtungen wird der Wert voll übernommen.
+  - Ist gar kein Zug erwartet (z. B. Güterzug), wird er als „unbekannter Zug“ mit Uhrzeit notiert.
+- **Sicherung**: Zahnrad → *Sicherung* → „Sichern“ legt alles inkl. Fotos als Datei ab (z. B. iCloud Drive). „Wiederherstellen“ holt es zurück – auch auf einem neuen Gerät.
+- **Diagnose**: Zahnrad → *Diagnose DB-Abruf* zeigt, ob die Bahn-Daten ankommen. Bei Problemen „Rohdaten an Entwickler schicken“.
+- **Neue Version laden**: App schließen (in der App-Übersicht nach oben wischen) und neu öffnen.
+
+## Anzeige lesen
+
+- **Gelb, „in 1:30“**: Zug kommt. **Grün, „Jetzt“**: Zug ist am Fenster. **Grau, „vor 2:00“**: Zug ist vorbei.
+- „nur Fahrplan“: Die Bahn liefert für diesen Zug keine Echtzeit – ob er pünktlich ist, ist unbekannt.
+- Oben rechts zeigt der Status, wie aktuell die Daten sind; bei veralteten Daten von Trier Süd steht „Prognose unsicher“.
 
 ## Zum Ausprobieren ohne Schlüssel
 
@@ -40,7 +52,12 @@ Zeigt auf dem iPad die Züge, die vor dem Wohnzimmerfenster (Moselstrecke zwisch
 
 ## Grenzen des Prototyps
 
-- Güterzüge fehlen (keine offenen Daten) – kommt später.
-- Position, Geschwindigkeit und Vorbeifahrzeit sind aus dem Fahrplan geschätzt, nicht gemessen.
-- Durchfahrende Züge (ohne Halt in Trier Süd) werden über Trier Hbf erkannt.
+- Güterzüge fehlen (keine offenen Daten) – sie lassen sich nur als „unbekannter Zug“ notieren.
+- Vorbeifahrzeit und Position sind aus Fahrplan und Echtzeit geschätzt, nicht gemessen.
+- Zwischenhalte liefert die Bahn ohne Zeiten; der Verlauf zeigt Zeiten nur für Trier Hbf, Trier Süd und Karthaus.
+- Luxemburg-Tafel bleibt leer, bis ein mobiliteit.lu-Schlüssel eingetragen ist.
 - Kein Protokoll, daher noch keine Statistik.
+
+## Weiterentwickeln
+
+Technische Übergabe für Codex und andere Entwickler: siehe [`AGENTS.md`](AGENTS.md).
