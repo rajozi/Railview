@@ -175,7 +175,11 @@ export async function fetchStation(station, settings, now = Date.now()) {
   const jobs = [];
   // Für Karthaus reichen die Abfahrten (nur Tafel und Zeiten).
   const kinds = station.id === 'karthaus' ? ['dp'] : ['ar', 'dp'];
-  for (const kind of kinds) for (const m of WINDOWS) jobs.push([kind, slot + m * 60 * 1000]);
+  for (const kind of kinds) {
+    // Abfahrtstafel Trier Hbf: zusätzlich die nächsten 2 Stunden.
+    const wins = station.id === 'hbf' && kind === 'dp' ? [...WINDOWS, 60, 90, 120] : WINDOWS;
+    for (const m of wins) jobs.push([kind, slot + m * 60 * 1000]);
+  }
   const settled = await Promise.allSettled(jobs.map(([kind, t]) => board(station.eva, kind, t, settings).then((d) => [kind, d])));
   const results = settled.filter((x) => x.status === 'fulfilled').map((x) => x.value);
   const failed = settled.filter((x) => x.status === 'rejected');
@@ -187,6 +191,15 @@ export async function fetchStation(station, settings, now = Date.now()) {
     empty: results.filter(([, d]) => !d).length,
     entries: { ar: 0, dp: 0, skipped: 0 },
     error: failed[0]?.reason?.message || '',
+    // je Zeitfenster: Art, Start, Anzahl, früheste/späteste Zeit – zeigt, ob die Bahn Fenster kürzt
+    perWindow: settled.map((x, i) => {
+      const [kind, start] = jobs[i];
+      const d = x.status === 'fulfilled' ? x.value[1] : null;
+      const list = (d && (kind === 'dp' ? d.departures : d.arrivals)) || [];
+      const times = list.map((e) => Date.parse(e.timeSchedule || e.time)).filter(Number.isFinite).sort((a, b) => a - b);
+      return { kind, start, n: list.length, first: times[0] || null, last: times[times.length - 1] || null, failed: x.status !== 'fulfilled' };
+    }),
+    raw: results.map(([kind, d]) => ({ kind, data: d })),
   };
   if (!results.length) throw settled[0].reason; // nur wenn alles fehlschlägt
   const byKey = new Map();

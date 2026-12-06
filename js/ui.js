@@ -288,11 +288,11 @@ function idleNext(vm) {
   </main>`;
 }
 
-function boardRows(records, passMap, now) {
+function boardRows(records, passMap, now, limit = 8, horizonMin = 0) {
   return (records || [])
-    .filter((r) => r.dp && r.dp.time >= now - 60 * S)
+    .filter((r) => r.dp && r.dp.time >= now - 60 * S && (!horizonMin || r.dp.time <= now + horizonMin * 60 * S))
     .sort((a, b) => (a.dp.pt ?? a.dp.time) - (b.dp.pt ?? b.dp.time))
-    .slice(0, 8)
+    .slice(0, limit)
     .map((r) => {
       const route = r.dp.route;
       const p = passMap.get(r.key);
@@ -316,13 +316,13 @@ function board(name, sub, rows, foot, dimOthers = false) {
   return html`<div class="card board ${dimOthers ? 'dim-others' : ''}">
     <div class="board-head"><h2>${name}</h2><span class="muted small">${sub}</span></div>
     <div class="bcols"><span class="c-time">Ab</span><span class="c-line">Linie</span><span class="c-dest">Ziel</span><span class="c-pl">Gl.</span><span class="c-win">Fenster</span></div>
-    ${rows.length ? rows.map((r) => html`<div class="brow ${r.passes ? 'passes' : 'other'}">
+    <div class="brows">${rows.length ? rows.map((r) => html`<div class="brow ${r.passes ? 'passes' : 'other'}">
       <div class="c-time"><div class="btime">${r.time}</div><div class="bstate ${r.bad ? 'bad' : 'ok'}">${r.state}</div></div>
       <span class="c-line">${badge(r.label, r.cat)}</span>
       <div class="c-dest"><div class="bdest">${r.dest}</div><div class="bvia">${r.via}</div></div>
       <span class="c-pl">${r.platform}</span>
       <span class="c-win ${r.soon ? 'soon' : ''}">${r.passes ? html`<i class="ico">${raw(ICON.house)}</i>${r.win}` : '–'}</span>
-    </div>`) : html`<div class="muted empty-board">Keine Abfahrten in den Daten.</div>`}
+    </div>`) : html`<div class="muted empty-board">Keine Abfahrten in den Daten.</div>`}</div>
     ${foot ? html`<div class="muted small bfoot">${foot}</div>` : ''}
   </div>`;
 }
@@ -358,7 +358,7 @@ function luxBoard(vm) {
 function idleHubs(vm) {
   const passMap = new Map(vm.passes.map((t) => [t.key, t]));
   return html`<main class="screen idle boards">
-    ${board('Trier Hbf', 'alle Richtungen', boardRows(vm.records.hbf, passMap, vm.now), 'Hell mit Haus-Symbol: kommt am Fenster vorbei. Abgeschwächt: fährt in eine andere Richtung.', true)}
+    ${board('Trier Hbf', 'alle Richtungen · nächste 2 Stunden', boardRows(vm.records.hbf, passMap, vm.now, 20, 120), 'Hell mit Haus-Symbol: kommt am Fenster vorbei. Abgeschwächt: fährt in eine andere Richtung.', true)}
     ${luxBoard(vm)}
   </main>`;
 }

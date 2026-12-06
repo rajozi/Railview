@@ -89,6 +89,8 @@ function unknownTrains() {
   </section>`;
 }
 
+const hm = (ms) => (ms ? new Date(ms).toTimeString().slice(0, 5) : '–');
+
 function diagnosis() {
   const names = Object.keys(diagnostics);
   return html`<section class="card">
@@ -97,8 +99,10 @@ function diagnosis() {
     ${names.length ? names.map((n) => {
       const d = diagnostics[n];
       return html`<div class="calib-row"><span>${n}</span><b>${d.ok}/${d.windows} ok</b>
+        <span class="muted small win-diag">${(d.perWindow || []).map((w) => `${w.kind === 'dp' ? 'ab' : 'an'} ${hm(w.start)}: ${w.failed ? 'Fehler' : `${w.n}${w.n ? ` (${hm(w.first)}–${hm(w.last)})` : ''}`}`).join(' · ')}</span>
         <span class="muted small">${d.entries.ar} Ankünfte · ${d.entries.dp} Abfahrten · ${d.entries.skipped} aussortiert${d.stale ? ` · ${d.stale} aus älteren Daten` : ''}${d.empty ? ` · ${d.empty} ohne Antwort` : ''} · ${new Date(d.at).toTimeString().slice(0, 8)}${d.error ? ` · Fehler: ${d.error}` : ''}</span></div>`;
     }) : html`<p class="muted">Noch kein Live-Abruf (Demo oder kein Schlüssel).</p>`}
+    ${names.length ? html`<button class="btn small" data-act="share-raw">Rohdaten an Entwickler schicken</button>` : ''}
   </section>`;
 }
 
@@ -121,6 +125,17 @@ function backupSection() {
     </div>
     <p class="muted small backup-msg"></p>
   </section>`;
+}
+
+// Rohantworten der Bahn (ohne Schlüssel – die stehen nur in den Anfragen) als Datei teilen.
+async function shareRaw() {
+  const out = { app: 'railview-diagnose', created: new Date().toISOString(), stations: diagnostics };
+  const name = `railview-diagnose-${new Date().toISOString().slice(0, 16).replace(':', '')}.json`;
+  const file = new File([JSON.stringify(out)], name, { type: 'application/json' });
+  try {
+    if (navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file], title: 'Railview-Diagnose' });
+    else { const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; a.click(); }
+  } catch { /* abgebrochen */ }
 }
 
 async function doExport(btn) {
@@ -317,6 +332,7 @@ el.addEventListener('click', async (e) => {
   else if (act === 'new') { editing = 'new'; draft = {}; render(); }
   else if (act === 'new-line') { editing = 'new'; draft = { lines: btn.dataset.line, name: '' }; render(); }
   else if (act === 'export') { doExport(btn); }
+  else if (act === 'share-raw') { shareRaw(); }
   else if (act === 'edit') { editing = btn.dataset.id; render(); }
   else if (act === 'cancel') { editing = null; render(); }
   else if (act === 'delete') {

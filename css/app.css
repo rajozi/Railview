@@ -299,3 +299,15 @@ h1, h2, p { margin: 0; }
 .route .stop.via .dot { border-style: dotted; opacity: .5; }
 .route .stop .name { min-width: 0; }
 .route .via-sub { display: block; color: var(--muted); font-size: .72rem; font-style: italic; font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.win-diag { grid-column: 1 / -1; font-size: .72rem; }
+/* Lange Tafeln: Zeilen füllen den Platz, Fußzeile bleibt sichtbar */
+.brows { flex: 1; min-height: 0; overflow: hidden; }
+/* Hbf-Tafel (2 Stunden): kompaktere Zeilen, Zeit und Status nebeneinander */
+.board.dim-others .brow { height: 2.75rem; }
+.board.dim-others .c-time { display: flex; align-items: baseline; gap: .4rem; }
+.board.dim-others .btime { font-size: 1.3rem; }
+.board.dim-others .bstate { margin-top: 0; font-size: .7rem; }
+.board.dim-others .bvia { display: none; }
+.board.dim-others .bdest { font-size: .95rem; }
+.board.dim-others .c-time { width: 7.4rem; }
+.board.dim-others .bstate { white-space: nowrap; }
