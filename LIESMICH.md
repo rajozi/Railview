@@ -1,6 +1,6 @@
 # Railview – Prototyp
 
-Zeigt auf dem iPad die Züge, die vor dem Wohnzimmerfenster (Moselstrecke zwischen Trier Süd und Karthaus) vorbeifahren. Läuft komplett im Browser, ohne eigenen Server und ohne Protokoll.
+Zeigt auf dem iPad die Züge, die vor dem Wohnzimmerfenster (Moselstrecke zwischen Trier Süd und Karthaus) vorbeifahren. Läuft komplett im Browser, ohne eigenen Server und ohne Protokoll. Gehostet über GitHub Pages aus diesem Repository: jede Änderung auf `main` ist nach etwa einer Minute online.
 
 ## Was die App zeigt
 
@@ -15,9 +15,8 @@ Zeigt auf dem iPad die Züge, die vor dem Wohnzimmerfenster (Moselstrecke zwisch
    - Eine Anwendung anlegen, dort die API **„OpenBoards“** abonnieren (kostenloser Plan; nicht die kostenpflichtigen RIS::Boards).
    - In Railview: Zahnrad → *Zugang* → **Client-ID** und **API-Key** eintragen.
 2. **Luxemburg-Tafel** (optional): Schlüssel per E-Mail bei opendata-api@atp.etat.lu anfragen und unter *Zugang* eintragen. Ohne Schlüssel bleibt die Tafel leer.
-3. **Aufs iPad**: In Safari diese Adresse in die Adresszeile eingeben (iPad im selben WLAN wie der Mac, Mac wach):
-   - `http://Fabians-MacBook-Air.local:8080`
-   - falls das nicht lädt: `http://192.168.2.62:8080` (die IP kann sich ändern, daher lieber die erste Adresse)
+3. **Aufs iPad**: In Safari diese Adresse öffnen:
+   - `https://rajozi.github.io/Railview/`
 
    Dann Teilen → *Zum Home-Bildschirm* → ab dann nur noch über das Symbol starten.
    - Schlüssel, Einstellungen und Fotos **in der Home-Bildschirm-App** eintragen – sie hat einen eigenen Speicher, getrennt von Safari.
