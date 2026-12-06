@@ -2,7 +2,7 @@
 // Strategie: erst Netz (damit Updates sofort ankommen), bei Ausfall die gespeicherte Kopie.
 // Bahn-Abrufe (POST an apis.deutschebahn.com) laufen NICHT über diesen Speicher.
 // Funktioniert nur über HTTPS oder localhost (z. B. GitHub Pages), nicht über http://…local.
-const CACHE = 'railview-app-v2';
+const CACHE = 'railview-app-v3';
 const FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/main.js', 'js/api.js', 'js/config.js', 'js/demo.js',
@@ -10,7 +10,7 @@ const FILES = [
 ];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'no-cache' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {
@@ -40,7 +40,9 @@ self.addEventListener('fetch', (e) => {
   }
 
   e.respondWith(
-    fetch(req)
+    // cache: 'no-cache' = beim Server nachfragen, ob es eine neuere Fassung gibt.
+    // Sonst kann der Browser neue und alte Dateien mischen (GitHub Pages: 10 min Zwischenspeicher).
+    fetch(req, { cache: 'no-cache' })
       .then((res) => {
         if (res.ok) {
           const copy = res.clone();

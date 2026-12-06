@@ -108,25 +108,49 @@ export function lineColor(label, cat) {
 export const SPEED_ESTIMATE = { stop: 85, through: 100, trackMax: 110 };
 
 // Startwerte für Zugmodelle – bitte vor Ort prüfen und in den Einstellungen anpassen.
+// Startbibliothek der Zugmodelle (Angaben vom Bewohner, Stand 6.12.2026). Fotos pflegt er selbst.
+// SEED_VERSION erhöhen, wenn sich die Liste ändert: vorhandene Geräte übernehmen dann die Texte,
+// behalten aber ihre Fotos.
+export const SEED_VERSION = 2;
 export const SEED_MODELS = [
   {
     id: 'seed-kiss',
     name: 'Stadler KISS (CFL 2300)',
-    kind: 'Doppelstock-Triebzug',
+    kind: 'Dreiteiliger Doppelstock-Elektrotriebzug',
     operator: 'CFL',
     vmax: '160',
-    power: '15 kV + 25 kV',
-    lines: 'RE 11',
-    note: 'Startwert – bitte prüfen',
+    power: '15 kV AC / 16,7 Hz; 25 kV AC / 50 Hz',
+    lines: 'RE 11, DB 11, RB 87, RB 83',
+    note: '79,84 m · 170,1 t · 3.000 kW · 284–292 Sitzplätze · Baujahre 2013–2020',
+  },
+  {
+    id: 'seed-coradia',
+    name: 'Alstom Coradia Continental (BR 1440)',
+    kind: 'Vierteiliger Niederflur-Elektrotriebzug',
+    operator: 'DB Regio Mitte',
+    vmax: '160',
+    power: '15 kV AC / 16,7 Hz',
+    lines: 'RB 70, RB 71, RB 84',
+    note: '73,30 m · ca. 145 t · 2.000 kW Dauerleistung · 206 Sitzplätze · Seit 2019 im Einsatz',
+  },
+  {
+    id: 'seed-flirt-xl',
+    name: 'Stadler FLIRT 3 XL (BR 3428)',
+    kind: 'Vierteiliger Niederflur-Elektrotriebzug',
+    operator: 'DB Regio Mitte',
+    vmax: '160',
+    power: '15 kV AC / 16,7 Hz',
+    lines: 'RB 81, RB 82',
+    note: '245 Sitzplätze · 507 Fahrgäste Gesamtkapazität · 30 Fahrradstellplätze · Regelbetrieb seit 14.12.2025',
   },
   {
     id: 'seed-flirt',
-    name: 'Stadler FLIRT 3 (BR 429)',
-    kind: 'Elektrotriebzug',
-    operator: 'DB Regio',
+    name: 'Stadler FLIRT 3 (BR 429.1)',
+    kind: 'Fünfteiliger Niederflur-Elektrotriebzug',
+    operator: 'DB Regio Mitte (SÜWEX)',
     vmax: '160',
-    power: '15 kV',
-    lines: 'RE 1',
-    note: 'Startwert – bitte prüfen',
+    power: '15 kV AC / 16,7 Hz',
+    lines: 'RE 1, RE 2, RE 4, RE 14',
+    note: '90,80 m · 2.000 kW · 270 Sitzplätze · Seit 2014 im Einsatz',
   },
 ];

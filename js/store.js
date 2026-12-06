@@ -1,5 +1,5 @@
 // Einstellungen (localStorage) und Zugmodelle mit Fotos (IndexedDB) – alles nur auf diesem Gerät.
-import { DEFAULT_SETTINGS, SEED_MODELS, norm } from './config.js';
+import { DEFAULT_SETTINGS, SEED_MODELS, SEED_VERSION, norm } from './config.js';
 
 // Interne Schlüssel bleiben beim alten Namen, damit gespeicherte Einstellungen und Fotos erhalten bleiben.
 const SETTINGS_KEY = 'gleisblick.settings.v1';
@@ -65,9 +65,18 @@ export async function initModels() {
   try {
     const all = await tx('readonly', (s) => s.getAll());
     models = Array.isArray(all) ? all : [];
-    if (!models.length && safeGet('gleisblick.seeded') !== '1') {
-      for (const m of SEED_MODELS) await saveModel({ ...m });
-      safeSet('gleisblick.seeded', '1');
+    const seeded = Number(safeGet('gleisblick.seeded') || 0);
+    if (seeded < SEED_VERSION) {
+      // Startbibliothek anlegen bzw. aktualisieren: Texte aus der Liste, Fotos bleiben erhalten.
+      // Linien, die schon ein eigenes Modell des Bewohners abdeckt, werden dort nicht doppelt vergeben.
+      for (const seed of SEED_MODELS) {
+        const existing = models.find((m) => m.id === seed.id);
+        if (existing) { await saveModel({ ...existing, ...seed, photo: existing.photo }); continue; }
+        const own = models.filter((m) => !String(m.id).startsWith('seed-'));
+        const taken = own.some((m) => modelLines(m).some((l) => modelLines(seed).some((x) => norm(x) === norm(l))));
+        if (!taken) await saveModel({ ...seed });
+      }
+      safeSet('gleisblick.seeded', String(SEED_VERSION));
     }
   } catch (e) {
     console.warn('IndexedDB nicht verfügbar', e);
@@ -196,6 +205,6 @@ export async function importBackup(data, current) {
     const merged = [...new Set([...loadUnknownTrains(), ...data.unknownTrains])].sort((a, b) => a - b);
     safeSet(UNKNOWN_KEY, JSON.stringify(merged.slice(-2000)));
   }
-  safeSet('gleisblick.seeded', '1');
+  safeSet('gleisblick.seeded', String(SEED_VERSION));
   return next;
 }
