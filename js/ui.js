@@ -338,7 +338,7 @@ function idleNear(vm) {
 function luxBoard(vm) {
   if (!vm.lux.enabled) {
     return html`<div class="card board"><div class="board-head"><h2>Luxembourg</h2><span class="muted small">Gare Centrale</span></div>
-      <div class="muted empty-board">Für die Luxemburger Abfahrten braucht es einen kostenlosen Schlüssel von mobiliteit.lu (per Mail an opendata-api@atp.etat.lu). Eintragen unter Einstellungen → Zugang.</div></div>`;
+      </div>`; // bewusst leer, bis ein mobiliteit.lu-Schlüssel eingetragen ist (Hinweis steht in LIESMICH)
   }
   const rows = (vm.lux.departures || [])
     .filter((d) => d.time >= vm.now - 60 * S)
