@@ -281,3 +281,4 @@ h1, h2, p { margin: 0; }
 .cd-pre { font-size: .5em; margin-right: .12em; letter-spacing: 0; }
 .cd-pre:empty { display: none; }
 .far.phase-past .cd { font-size: 9.6rem; }
+.line-calib { grid-column: 1 / -1; padding-left: .8rem; }

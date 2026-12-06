@@ -28,7 +28,14 @@ const app = {
   stations: { ...STATIONS },
   stationsChecked: false,
   lastKey: '',
+  taps: {}, // journeyKey → Zeitpunkt des Tippens auf „Zug am Fenster“
 };
+
+function recompute() {
+  const cut = Date.now() - 60 * 60 * 1000;
+  for (const k of Object.keys(app.taps)) if (app.taps[k] < cut) delete app.taps[k];
+  app.passes = computePasses(app.records, app.settings, app.taps);
+}
 
 const isDemo = () => forceDemo || app.settings.demo;
 const hasKeys = () => !!(app.settings.dbClientId && app.settings.dbApiKey);
@@ -81,7 +88,7 @@ async function refresh() {
         app.lux = { enabled: false, departures: [], error: '' };
       }
     }
-    app.passes = computePasses(app.records, app.settings);
+    recompute();
     app.dataVersion++;
   } catch (e) {
     app.error = e.message || String(e);
@@ -169,7 +176,7 @@ function toast(text) {
 function calibrate() {
   const t = now();
   const near = app.passes
-    .filter((p) => !p.cancelled && Math.abs(p.pass - t) <= 3 * 60 * 1000)
+    .filter((p) => !p.cancelled && !p.tapped && Math.abs(p.pass - t) <= 3 * 60 * 1000)
     .sort((a, b) => Math.abs(a.pass - t) - Math.abs(b.pass - t))[0];
   if (!near) {
     // Kein Zug erwartet: als unbekannten Zug notieren (z. B. Güterzug, Sonderfahrt).
@@ -180,28 +187,32 @@ function calibrate() {
   const err = (t - near.pass) / 1000; // positiv: Zug kam später als berechnet
   // Richtung Süden wird der Versatz zur Abfahrt addiert, Richtung Norden von der Ankunft abgezogen.
   const sign = near.kind.startsWith('south') ? 1 : -1;
-  const old = app.settings.offsets[near.kind];
-  // Beobachteten Versatz merken (letzte 9 je Fall) und den Median verwenden:
-  // ein Zug, der vor einem Signal wartet, verzieht die Kalibrierung so nicht.
-  const observed = Math.max(0, Math.min(600, old + sign * err));
+  const observed = Math.round(Math.max(-120, Math.min(600, near.offset + sign * err)));
+  // Beobachtungen merken (letzte 9) – einmal je Richtung allgemein, einmal je Linie,
+  // denn RE und RB beschleunigen und fahren unterschiedlich schnell.
+  const median = (list) => [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)];
   const obs = { ...(app.settings.calibObs || {}) };
-  const list = [...(obs[near.kind] || []), Math.round(observed)].slice(-9);
-  obs[near.kind] = list;
-  const sorted = [...list].sort((a, b) => a - b);
-  const next = sorted[Math.floor(sorted.length / 2)];
+  const lineKey = `${near.kind}|${near.label}`;
+  obs[near.kind] = [...(obs[near.kind] || []), observed].slice(-9);
+  obs[lineKey] = [...(obs[lineKey] || []), observed].slice(-9);
   app.settings.calibObs = obs;
-  app.settings.offsets = { ...app.settings.offsets, [near.kind]: next };
+  app.settings.offsets = { ...app.settings.offsets, [near.kind]: median(obs[near.kind]) };
+  app.settings.lineOffsets = { ...(app.settings.lineOffsets || {}), [lineKey]: median(obs[lineKey]) };
   saveSettings(app.settings);
-  app.passes = computePasses(app.records, app.settings);
+  // Dieser Zug ist jetzt am Fenster – Anzeige sofort umstellen statt weiterzuzählen.
+  app.taps[near.key] = t;
+  recompute();
   app.dataVersion++;
-  const when = Math.abs(err) < 2 ? 'genau wie berechnet' : `${Math.abs(Math.round(err))} s ${err > 0 ? 'später' : 'früher'} als berechnet`;
-  toast(`${near.label}: ${when}. Versatz jetzt ${next} s (Median aus ${list.length} Beobachtung${list.length === 1 ? '' : 'en'}).`);
+  rerender();
+  const when = Math.abs(err) < 5 ? 'fast genau wie berechnet' : `${Math.abs(Math.round(err))} s ${err > 0 ? 'später' : 'früher'} als berechnet`;
+  const n = obs[lineKey].length;
+  toast(`${near.label}: ${when}. Gemerkt für ${near.label} (${n} Beobachtung${n === 1 ? '' : 'en'}).`);
 }
 
 function onSettingsChange(next, { refetch } = {}) {
   app.settings = next;
   saveSettings(next);
-  app.passes = computePasses(app.records, app.settings);
+  recompute();
   app.dataVersion++;
   if (refetch) {
     app.stationsChecked = false;

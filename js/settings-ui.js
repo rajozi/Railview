@@ -68,6 +68,7 @@ function calibStatus(s) {
         <span class="muted small">${list.length
           ? `${list.length} Beobachtung${list.length === 1 ? '' : 'en'}: ${list.join(', ')} s · Startwert ${def} s`
           : `noch keine Beobachtung · Startwert ${def} s`}</span>
+        ${Object.keys(s.lineOffsets || {}).filter((lk) => lk.startsWith(`${k}|`)).map((lk) => html`<span class="muted small line-calib">${lk.split('|')[1]}: <b>${s.lineOffsets[lk]} s</b> (${(obs[lk] || []).length}× beobachtet)</span>`)}
       </div>`;
     })}
     <button class="btn small" data-act="reset-calib">Kalibrierung zurücksetzen</button>
@@ -115,7 +116,7 @@ function render() {
         </section>
         <section class="card">
           <h2>Kalibrierung</h2>
-          <p class="muted small">Versatz zwischen Fahrplanzeit und Vorbeifahrt. Am einfachsten: Wenn ein Zug genau vor dem Fenster ist, auf „Zug am Fenster“ tippen – dann passt Railview den Wert selbst an.</p>
+          <p class="muted small">Versatz zwischen Fahrplanzeit und Vorbeifahrt – allgemein je Richtung und, sobald beobachtet, je Linie. Am einfachsten: Wenn ein Zug genau vor dem Fenster ist, auf „Zug am Fenster“ tippen – dann passt Railview den Wert selbst an.</p>
           <form data-form="offsets">
             ${Object.keys(OFFSET_LABELS).map((k) => numField(OFFSET_LABELS[k], k, s.offsets[k], 0, 600, 's'))}
           </form>
@@ -236,7 +237,7 @@ el.addEventListener('click', async (e) => {
     render();
   } else if (act === 'reset-calib') {
     if (!confirm('Kalibrierung auf die Startwerte zurücksetzen?')) return;
-    ctx.settings = { ...ctx.settings, offsets: { ...DEFAULT_SETTINGS.offsets }, calibObs: {} };
+    ctx.settings = { ...ctx.settings, offsets: { ...DEFAULT_SETTINGS.offsets }, lineOffsets: {}, calibObs: {} };
     ctx.onChange(ctx.settings);
     render();
   } else if (act === 'clear-unknown') {

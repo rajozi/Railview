@@ -4,8 +4,12 @@ import { STRIP, SPEED_ESTIMATE, isSouth, isWest, branchOf, norm } from './config
 const S = 1000;
 
 // records: { sued: [...], hbf: [...], karthaus: [...] } – Ergebnis von fetchStation
-export function computePasses(records, settings) {
+// taps: { journeyKey: ms } – Zeitpunkte, an denen jemand „Zug am Fenster“ getippt hat.
+// Sie ersetzen die Schätzung für genau diesen Zug.
+export function computePasses(records, settings, taps = {}) {
   const off = settings.offsets;
+  // Versatz je Linie (z. B. „southStop|RE 11“), sonst der allgemeine Wert der Richtung.
+  const offFor = (kind, r) => settings.lineOffsets?.[`${kind}|${r.label}`] ?? off[kind];
   const passes = new Map();
   const byKey = (list) => new Map((list || []).map((r) => [r.key, r]));
   const sued = byKey(records.sued);
@@ -21,13 +25,13 @@ export function computePasses(records, settings) {
   for (const r of records.sued || []) {
     let p = null;
     if (r.dp && touches(r.dp.route, isSouth)) {
-      p = { dir: 'south', kind: 'southStop', stopping: true, pass: r.dp.time + off.southStop * S, ev: r.dp };
+      p = { dir: 'south', kind: 'southStop', stopping: true, pass: r.dp.time + offFor('southStop', r) * S, offset: offFor('southStop', r), ev: r.dp };
     } else if (r.ar && touches(r.ar.route, isSouth)) {
-      p = { dir: 'north', kind: 'northStop', stopping: true, pass: r.ar.time - off.northStop * S, ev: r.ar };
+      p = { dir: 'north', kind: 'northStop', stopping: true, pass: r.ar.time - offFor('northStop', r) * S, offset: offFor('northStop', r), ev: r.ar };
     } else if (r.dp && !touches(r.dp.route, (x) => norm(x) === norm('Trier Hbf'))) {
-      p = { dir: 'south', kind: 'southStop', stopping: true, pass: r.dp.time + off.southStop * S, ev: r.dp };
+      p = { dir: 'south', kind: 'southStop', stopping: true, pass: r.dp.time + offFor('southStop', r) * S, offset: offFor('southStop', r), ev: r.dp };
     } else if (r.ar) {
-      p = { dir: 'north', kind: 'northStop', stopping: true, pass: r.ar.time - off.northStop * S, ev: r.ar };
+      p = { dir: 'north', kind: 'northStop', stopping: true, pass: r.ar.time - offFor('northStop', r) * S, offset: offFor('northStop', r), ev: r.ar };
     }
     if (p) passes.set(r.key, build(r, p, { sued: r, hbf: hbf.get(r.key), karthaus: karthaus.get(r.key) }));
   }
@@ -39,13 +43,16 @@ export function computePasses(records, settings) {
     if (touches(allNames(r), isWest)) continue;
     let p = null;
     if (r.dp && touches(r.dp.route, isSouth)) {
-      p = { dir: 'south', kind: 'southThrough', stopping: false, pass: r.dp.time + off.southThrough * S, ev: r.dp };
+      p = { dir: 'south', kind: 'southThrough', stopping: false, pass: r.dp.time + offFor('southThrough', r) * S, offset: offFor('southThrough', r), ev: r.dp };
     } else if (r.ar && touches(r.ar.route, isSouth) && !touches(r.dp?.route, isSouth)) {
-      p = { dir: 'north', kind: 'northThrough', stopping: false, pass: r.ar.time - off.northThrough * S, ev: r.ar };
+      p = { dir: 'north', kind: 'northThrough', stopping: false, pass: r.ar.time - offFor('northThrough', r) * S, offset: offFor('northThrough', r), ev: r.ar };
     }
     if (p) passes.set(r.key, build(r, p, { sued: sued.get(r.key), hbf: r, karthaus: karthaus.get(r.key) }));
   }
 
+  for (const t of passes.values()) {
+    if (taps[t.key]) { t.estimated = t.pass; t.pass = taps[t.key]; t.tapped = true; }
+  }
   return [...passes.values()].sort((a, b) => a.pass - b.pass);
 }
 
@@ -65,6 +72,7 @@ function build(r, p, at) {
     kind: p.kind,
     stopping: p.stopping,
     pass: p.pass,
+    offset: p.offset,
     delay: ev.delay,
     realtime: ev.rt !== false, // Demo-Daten haben kein rt-Feld
     cancelled: ev.cancelled,
