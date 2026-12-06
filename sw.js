@@ -2,7 +2,7 @@
 // Strategie: erst Netz (damit Updates sofort ankommen), bei Ausfall die gespeicherte Kopie.
 // Bahn-Abrufe (POST an apis.deutschebahn.com) laufen NICHT über diesen Speicher.
 // Funktioniert nur über HTTPS oder localhost (z. B. GitHub Pages), nicht über http://…local.
-const CACHE = 'railview-app-v1';
+const CACHE = 'railview-app-v2';
 const FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/main.js', 'js/api.js', 'js/config.js', 'js/demo.js',

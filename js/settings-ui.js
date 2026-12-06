@@ -2,6 +2,7 @@
 import { OFFSET_LABELS, DEFAULT_SETTINGS } from './config.js';
 import { getModels, saveModel, deleteModel, modelLines, photoUrl, shrinkImage, loadUnknownTrains, clearUnknownTrains } from './store.js';
 import { html, raw } from './ui.js';
+import { diagnostics } from './api.js';
 
 const el = document.getElementById('settings');
 let ctx = null;
@@ -87,6 +88,19 @@ function unknownTrains() {
   </section>`;
 }
 
+function diagnosis() {
+  const names = Object.keys(diagnostics);
+  return html`<section class="card">
+    <h2>Diagnose DB-Abruf</h2>
+    <p class="muted small">Je Bahnhof: geklappte Abrufe (von allen Zeitfenstern), gelieferte Ankünfte/Abfahrten, aussortierte Busse.</p>
+    ${names.length ? names.map((n) => {
+      const d = diagnostics[n];
+      return html`<div class="calib-row"><span>${n}</span><b>${d.ok}/${d.windows} ok</b>
+        <span class="muted small">${d.entries.ar} Ankünfte · ${d.entries.dp} Abfahrten · ${d.entries.skipped} aussortiert${d.stale ? ` · ${d.stale} aus älteren Daten` : ''}${d.empty ? ` · ${d.empty} ohne Antwort` : ''} · ${new Date(d.at).toTimeString().slice(0, 8)}${d.error ? ` · Fehler: ${d.error}` : ''}</span></div>`;
+    }) : html`<p class="muted">Noch kein Live-Abruf (Demo oder kein Schlüssel).</p>`}
+  </section>`;
+}
+
 function render() {
   const s = ctx.settings;
   const models = getModels();
@@ -124,6 +138,7 @@ function render() {
           ${calibStatus(s)}
         </section>
         ${unknownTrains()}
+        ${diagnosis()}
       </div>
       <div class="settings-col">
         <section class="card">

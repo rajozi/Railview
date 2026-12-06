@@ -138,16 +138,26 @@ async function board(eva, kind, startMs, settings) {
   const current = Date.now() >= startMs && Date.now() < startMs + 30 * 60 * 1000;
   const maxAge = current ? 55 * 1000 : 5 * 60 * 1000;
   if (hit && Date.now() - hit.at < maxAge) return hit.data;
-  const data = await obPost(kind === 'dp' ? '/departures' : '/arrivals', {
-    stopPlaceOrStation: { evaNumbers: [String(eva)] },
-    timeWindow: { timeStart: isoLocal(startMs) },
-    maxViaStops: 10,
-    languages: ['deu'],
-  }, settings);
-  cache.set(k, { at: Date.now(), data });
-  for (const [ck, v] of cache) if (Date.now() - v.at > 2 * 3600 * 1000) cache.delete(ck);
-  return data;
+  try {
+    const data = await obPost(kind === 'dp' ? '/departures' : '/arrivals', {
+      stopPlaceOrStation: { evaNumbers: [String(eva)] },
+      timeWindow: { timeStart: isoLocal(startMs) },
+      maxViaStops: 10,
+      maxEntriesPerTransportType: 50,
+      languages: ['deu'],
+    }, settings);
+    cache.set(k, { at: Date.now(), data });
+    for (const [ck, v] of cache) if (Date.now() - v.at > 2 * 3600 * 1000) cache.delete(ck);
+    return data;
+  } catch (e) {
+    // Abruf gescheitert (z. B. „zu viele Abrufe“): lieber ältere Daten zeigen als eine leere Tafel.
+    if (hit) return { ...hit.data, stale: true };
+    throw e;
+  }
 }
+
+// Diagnose je Bahnhof: wie viele Abrufe klappten, wie viele Einträge kamen, letzter Fehler.
+export const diagnostics = {};
 
 export async function fetchStation(station, settings, now = Date.now()) {
   const slot = Math.floor(now / (30 * 60 * 1000)) * 30 * 60 * 1000; // feste Fenster → Cache greift
@@ -157,6 +167,16 @@ export async function fetchStation(station, settings, now = Date.now()) {
   for (const kind of kinds) for (const m of WINDOWS) jobs.push([kind, slot + m * 60 * 1000]);
   const settled = await Promise.allSettled(jobs.map(([kind, t]) => board(station.eva, kind, t, settings).then((d) => [kind, d])));
   const results = settled.filter((x) => x.status === 'fulfilled').map((x) => x.value);
+  const failed = settled.filter((x) => x.status === 'rejected');
+  diagnostics[station.name] = {
+    at: Date.now(),
+    windows: jobs.length,
+    ok: results.filter(([, d]) => d && !d.stale).length,
+    stale: results.filter(([, d]) => d?.stale).length,
+    empty: results.filter(([, d]) => !d).length,
+    entries: { ar: 0, dp: 0, skipped: 0 },
+    error: failed[0]?.reason?.message || '',
+  };
   if (!results.length) throw settled[0].reason; // nur wenn alles fehlschlägt
   const byKey = new Map();
   for (const [kind, data] of results) {
@@ -164,7 +184,8 @@ export async function fetchStation(station, settings, now = Date.now()) {
     const names = nameMap(data);
     for (const e of (kind === 'dp' ? data.departures : data.arrivals) || []) {
       const t = e.transport || {};
-      if (t.replacementTransport || /BUS/i.test(t.type || '') || /^bus/i.test(t.category || '')) continue;
+      if (t.replacementTransport || /BUS/i.test(t.type || '') || /^bus/i.test(t.category || '')) { diagnostics[station.name].entries.skipped++; continue; }
+      diagnostics[station.name].entries[kind]++;
       const key = e.journeyId || `${t.category}-${t.journeyNumber}-${(e.timeSchedule || '').slice(0, 10)}`;
       const r = byKey.get(key) || { id: key, key, cat: t.category || '', num: String(t.journeyNumber || ''), hasTl: true, ar: null, dp: null };
       r[kind] = obEvent(e, names, kind);
