@@ -160,3 +160,42 @@ export function logUnknownTrain(ms) {
 export function clearUnknownTrains() {
   safeSet(UNKNOWN_KEY, '[]');
 }
+
+// ---------- Sicherung: Einstellungen + Modelle mit Fotos als eine JSON-Datei ----------
+
+const toB64 = (buf) => {
+  let bin = '';
+  const bytes = new Uint8Array(buf);
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+};
+const fromB64 = (b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)).buffer;
+
+export async function exportBackup(settings, withKeys) {
+  const s = { ...settings };
+  if (!withKeys) { delete s.dbClientId; delete s.dbApiKey; delete s.luxKey; }
+  const out = [];
+  for (const m of models) {
+    const { photo, ...rest } = m;
+    const blob = photoBlob(m);
+    out.push({ ...rest, photo: blob ? { type: blob.type || 'image/jpeg', b64: toB64(await blob.arrayBuffer()) } : null });
+  }
+  return { app: 'railview', version: 1, created: Date.now(), settings: s, unknownTrains: loadUnknownTrains(), models: out };
+}
+
+export async function importBackup(data, current) {
+  // Schlüssel aus der Datei nur übernehmen, wenn sie drin sind – sonst die vorhandenen behalten.
+  const keys = { dbClientId: current.dbClientId, dbApiKey: current.dbApiKey, luxKey: current.luxKey };
+  const next = { ...DEFAULT_SETTINGS, ...keys, ...data.settings, offsets: { ...DEFAULT_SETTINGS.offsets, ...(data.settings?.offsets || {}) } };
+  for (const k of Object.keys(keys)) if (!data.settings?.[k]) next[k] = keys[k];
+  for (const m of data.models || []) {
+    const photo = m.photo?.b64 ? { buf: fromB64(m.photo.b64), type: m.photo.type } : null;
+    await saveModel({ ...m, photo });
+  }
+  if (Array.isArray(data.unknownTrains)) {
+    const merged = [...new Set([...loadUnknownTrains(), ...data.unknownTrains])].sort((a, b) => a - b);
+    safeSet(UNKNOWN_KEY, JSON.stringify(merged.slice(-2000)));
+  }
+  safeSet('gleisblick.seeded', '1');
+  return next;
+}

@@ -283,7 +283,7 @@ root.addEventListener('click', (e) => {
   if (!btn) return;
   const action = btn.dataset.action;
   if (action === 'settings') {
-    openSettings({ settings: app.settings, onChange: onSettingsChange, onClose: rerender, onCalibrate: calibrate });
+    openSettings({ settings: app.settings, lines: [...new Set(app.passes.map((p) => p.label))], onChange: onSettingsChange, onClose: rerender, onCalibrate: calibrate });
   } else if (action === 'demo') {
     onSettingsChange({ ...app.settings, demo: true }, { refetch: true });
   } else if (action === 'tap') {

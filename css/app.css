@@ -291,3 +291,5 @@ h1, h2, p { margin: 0; }
 .picker-opt { display: grid; grid-template-columns: minmax(5rem, auto) 1fr auto; align-items: center; gap: .8rem; text-align: left; white-space: nowrap; background: var(--card2); color: var(--text); border: 1px solid var(--line); border-radius: .9rem; padding: 1rem 1.1rem; font: inherit; font-size: 1.15rem; }
 .picker-opt em { font-style: normal; color: var(--muted); font-size: .9rem; }
 .picker-opt.unknown { border-style: dashed; }
+.missing-lines { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; margin: .4rem 0 .8rem; }
+.backup-msg:empty { display: none; }

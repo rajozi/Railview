@@ -1,12 +1,13 @@
 // Einstellungen als Vollbild-Overlay. Alles wird nur auf diesem iPad gespeichert.
 import { OFFSET_LABELS, DEFAULT_SETTINGS } from './config.js';
-import { getModels, saveModel, deleteModel, modelLines, photoUrl, shrinkImage, loadUnknownTrains, clearUnknownTrains } from './store.js';
+import { getModels, saveModel, deleteModel, modelLines, modelFor, photoUrl, shrinkImage, loadUnknownTrains, clearUnknownTrains, exportBackup, importBackup } from './store.js';
 import { html, raw } from './ui.js';
 import { diagnostics } from './api.js';
 
 const el = document.getElementById('settings');
 let ctx = null;
 let editing = null; // Modell-ID, die gerade bearbeitet wird ('new' für neu)
+let draft = {}; // Vorbelegung für ein neues Modell (z. B. Linie aus den Live-Daten)
 
 export function openSettings(options) {
   ctx = options;
@@ -101,6 +102,68 @@ function diagnosis() {
   </section>`;
 }
 
+// Linien, die am Fenster vorbeikommen, aber noch kein Modell haben – mit einem Tipp anlegen.
+function missingLines() {
+  const lines = (ctx.lines || []).filter((l) => !modelFor(l)).sort();
+  if (!lines.length) return '';
+  return html`<div class="missing-lines"><span class="muted small">Linien am Fenster ohne Modell:</span>
+    ${lines.map((l) => html`<button class="btn small" data-act="new-line" data-line="${l}">+ ${l}</button>`)}</div>`;
+}
+
+function backupSection() {
+  return html`<section class="card">
+    <h2>Sicherung</h2>
+    <p class="muted small">Speichert Einstellungen, Kalibrierung, unbekannte Züge und alle Zugmodelle mit Fotos in einer Datei (z. B. in iCloud Drive). Mit „Wiederherstellen“ auf diesem oder einem anderen Gerät zurückholen.</p>
+    <label class="check"><input type="checkbox" name="withKeys" id="backup-keys"> API-Schlüssel mitsichern (Datei dann nicht weitergeben)</label>
+    <div class="row-actions">
+      <button class="btn primary" data-act="export">Sichern</button>
+      <label class="btn">Wiederherstellen<input type="file" name="restore" accept="application/json,.json" hidden></label>
+    </div>
+    <p class="muted small backup-msg"></p>
+  </section>`;
+}
+
+async function doExport(btn) {
+  const msg = el.querySelector('.backup-msg');
+  btn.disabled = true; btn.textContent = 'Sichert …';
+  try {
+    const withKeys = el.querySelector('#backup-keys')?.checked;
+    const data = await exportBackup(ctx.settings, withKeys);
+    const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
+    const name = `railview-sicherung-${new Date().toISOString().slice(0, 10)}.json`;
+    const file = new File([blob], name, { type: 'application/json' });
+    // iPad: Teilen-Menü („In Dateien sichern“); sonst normaler Download.
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      await navigator.share({ files: [file], title: 'Railview-Sicherung' });
+    } else {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob); a.download = name; a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    }
+    msg.textContent = `Gesichert: ${data.models.length} Modelle${withKeys ? ', mit Schlüsseln' : ', ohne Schlüssel'}.`;
+  } catch (e) {
+    if (e.name !== 'AbortError') msg.textContent = `Sichern fehlgeschlagen: ${e.message}`;
+  } finally {
+    btn.disabled = false; btn.textContent = 'Sichern';
+  }
+}
+
+async function doRestore(file) {
+  const msg = el.querySelector('.backup-msg');
+  try {
+    const data = JSON.parse(await file.text());
+    if (data.app !== 'railview') throw new Error('keine Railview-Sicherung');
+    if (!confirm(`Sicherung vom ${new Date(data.created).toLocaleString('de-DE')} wiederherstellen? Einstellungen werden ersetzt, Modelle ergänzt bzw. überschrieben.`)) return;
+    const next = await importBackup(data, ctx.settings);
+    ctx.settings = next;
+    ctx.onChange(next, { refetch: true });
+    render();
+    el.querySelector('.backup-msg').textContent = `Wiederhergestellt: ${data.models.length} Modelle${data.settings.dbApiKey ? ', mit Schlüsseln' : ''}.`;
+  } catch (e) {
+    msg.textContent = `Wiederherstellen fehlgeschlagen: ${e.message}`;
+  }
+}
+
 function render() {
   const s = ctx.settings;
   const models = getModels();
@@ -138,13 +201,15 @@ function render() {
           ${calibStatus(s)}
         </section>
         ${unknownTrains()}
+        ${backupSection()}
         ${diagnosis()}
       </div>
       <div class="settings-col">
         <section class="card">
           <div class="section-head"><h2>Zugmodelle &amp; Fotos</h2><button class="btn small" data-act="new">+ Modell</button></div>
           <p class="muted small">Ein Modell gilt für die eingetragenen Linien, z. B. „RE 11“ oder „RB 71, RB 82“.</p>
-          ${editing === 'new' ? modelEditor({}) : ''}
+          ${missingLines()}
+          ${editing === 'new' ? modelEditor(draft) : ''}
           ${models.map((m) => (editing === m.id ? modelEditor(m) : html`<div class="model-row">
             <div class="thumb">${photoUrl(m) ? html`<img src="${photoUrl(m)}" alt="">` : html`<span>kein Foto</span>`}</div>
             <div class="model-text"><b>${m.name || 'Ohne Namen'}</b><span class="muted small">${modelLines(m).join(', ') || 'keine Linie'}${m.note ? ' · ' + m.note : ''}</span></div>
@@ -177,6 +242,8 @@ function readForm(form) {
 }
 
 el.addEventListener('change', async (e) => {
+  if (e.target.name === 'restore' && e.target.files?.[0]) { await doRestore(e.target.files[0]); return; }
+  if (e.target.name === 'withKeys') return;
   const form = e.target.closest('form[data-form]');
   if (!form) {
     // Foto im Modell-Editor
@@ -247,7 +314,9 @@ el.addEventListener('click', async (e) => {
   if (!btn) return;
   const act = btn.dataset.act;
   if (act === 'close') close();
-  else if (act === 'new') { editing = 'new'; render(); }
+  else if (act === 'new') { editing = 'new'; draft = {}; render(); }
+  else if (act === 'new-line') { editing = 'new'; draft = { lines: btn.dataset.line, name: '' }; render(); }
+  else if (act === 'export') { doExport(btn); }
   else if (act === 'edit') { editing = btn.dataset.id; render(); }
   else if (act === 'cancel') { editing = null; render(); }
   else if (act === 'delete') {
