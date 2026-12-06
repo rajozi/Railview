@@ -60,7 +60,13 @@ function obPost(path, body, settings) {
 }
 
 async function obPostNow(path, body, settings) {
-  const res = await fetch(OB_BASE + path, {
+  // Ohne Antwort nach 15 s abbrechen; das Zeitfenster nutzt dann die älteren Daten.
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 15000);
+  let res;
+  try {
+    res = await fetch(OB_BASE + path, {
+    signal: ctrl.signal,
     method: 'POST',
     headers: {
       'DB-Client-Id': settings.dbClientId,
@@ -70,6 +76,11 @@ async function obPostNow(path, body, settings) {
     },
     body: JSON.stringify(body),
   });
+  } catch (e) {
+    throw new ApiError(e.name === 'AbortError' ? 'DB-API antwortet nicht (Zeitüberschreitung)' : `Netzwerkfehler: ${e.message}`, 0);
+  } finally {
+    clearTimeout(timer);
+  }
   if (res.status === 404) return null;
   if (res.status === 429) pausedUntil = Date.now() + 2 * 60 * 1000;
   if (!res.ok) {

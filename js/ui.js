@@ -41,10 +41,18 @@ function badge(label, cat, extra = '') {
   return html`<span class="badge ${extra}" style="background:${lineColor(label, cat)}">${label}</span>`;
 }
 
+// Drei Zustände: Echtzeit pünktlich · Echtzeit verspätet · keine Echtzeit („nur Fahrplan“).
+// Ohne Echtzeit wissen wir nicht, ob der Zug pünktlich ist – also nicht „pünktlich“ behaupten.
+export function delayState(ev) {
+  if (ev.cancelled) return { text: 'fällt aus', cls: 'bad' };
+  if (ev.delay > 0) return { text: `+${ev.delay} min`, cls: 'bad' };
+  if (ev.rt === false || ev.realtime === false) return { text: 'nur Fahrplan', cls: 'plan' };
+  return { text: 'pünktlich', cls: 'ok' };
+}
+
 function delayChip(t) {
-  if (t.cancelled) return html`<span class="chip chip-bad">fällt aus</span>`;
-  if (t.delay > 0) return html`<span class="chip chip-bad">+${t.delay} min</span>`;
-  return html`<span class="chip chip-ok">pünktlich</span>`;
+  const d = delayState(t);
+  return html`<span class="chip chip-${d.cls}">${d.text}</span>`;
 }
 
 function dirLabel(t) {
@@ -69,7 +77,7 @@ function countdownParts(t, now, stale = false) {
   const warn = stale ? ' · Prognose unsicher' : '';
   const phase = phaseOf(t, now);
   if (phase === 'now') return { phase, label: `Jetzt erwartet${warn}`, pre: '', value: 'Jetzt', unsure: stale };
-  if (phase === 'past') return { phase, label: `Vorbeigefahren vor etwa${warn}`, pre: 'vor', value: mss(Math.round(-s / 10) * 10), unsure: stale };
+  if (phase === 'past') return { phase, label: t.tapped ? 'Bestätigt vorbei vor' : `Vorbei (geschätzt) vor etwa${warn}`, pre: 'vor', value: mss(Math.round(-s / 10) * 10), unsure: stale };
   if (!t.realtime) return { phase, label: `Nach Fahrplan, keine Echtzeit${warn}`, pre: 'in', value: `${Math.max(1, Math.round(s / 60))} min`, unsure: true };
   return { phase, label: `Am Fenster in etwa${warn}`, pre: 'in', value: mss(Math.round(s / 10) * 10), unsure: stale };
 }
@@ -291,8 +299,8 @@ function boardRows(records, passMap, now) {
       const p = passMap.get(r.key);
       return {
         time: hhmm(r.dp.pt ?? r.dp.time),
-        state: r.dp.cancelled ? 'fällt aus' : r.dp.delay > 0 ? `+${r.dp.delay} min` : 'pünktlich',
-        bad: r.dp.cancelled || r.dp.delay > 0,
+        state: delayState(r.dp).text,
+        bad: delayState(r.dp).cls === 'bad',
         label: r.label,
         cat: r.cat,
         dest: route[route.length - 1] || '',

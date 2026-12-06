@@ -282,3 +282,12 @@ h1, h2, p { margin: 0; }
 .cd-pre:empty { display: none; }
 .far.phase-past .cd { font-size: 9.6rem; }
 .line-calib { grid-column: 1 / -1; padding-left: .8rem; }
+.chip-plan { background: transparent; border: 1px dashed var(--line); color: var(--muted); }
+
+/* Auswahl „Welcher Zug fährt gerade vorbei?“ */
+.picker { position: fixed; inset: 0; z-index: 30; background: rgba(0, 0, 0, .6); display: flex; align-items: center; justify-content: center; }
+.picker-card { background: var(--card); border: 1px solid var(--line); border-radius: 1.25rem; padding: 1.4rem; width: min(34rem, 90vw); display: flex; flex-direction: column; gap: .6rem; }
+.picker-card h2 { margin: 0 0 .3rem; font-family: var(--display); font-size: 1.8rem; }
+.picker-opt { display: grid; grid-template-columns: minmax(5rem, auto) 1fr auto; align-items: center; gap: .8rem; text-align: left; white-space: nowrap; background: var(--card2); color: var(--text); border: 1px solid var(--line); border-radius: .9rem; padding: 1rem 1.1rem; font: inherit; font-size: 1.15rem; }
+.picker-opt em { font-style: normal; color: var(--muted); font-size: .9rem; }
+.picker-opt.unknown { border-style: dashed; }

@@ -40,11 +40,12 @@ export function computePasses(records, settings, taps = {}) {
   //    Bedingung: Halt hinter dem Abzweig auf der passenden Seite, kein Halt der Weststrecke.
   for (const r of records.hbf || []) {
     if (passes.has(r.key) || sued.has(r.key)) continue;
-    if (touches(allNames(r), isWest)) continue;
+    // Weststrecke nur im Abschnitt prüfen, der am Fenster vorbeiführen würde
+    // (Abfahrt Richtung Süden bzw. Ankunft aus dem Süden), nicht im ganzen Zuglauf.
     let p = null;
-    if (r.dp && touches(r.dp.route, isSouth)) {
+    if (r.dp && touches(r.dp.route, isSouth) && !touches(r.dp.route, isWest)) {
       p = { dir: 'south', kind: 'southThrough', stopping: false, pass: r.dp.time + offFor('southThrough', r) * S, offset: offFor('southThrough', r), ev: r.dp };
-    } else if (r.ar && touches(r.ar.route, isSouth) && !touches(r.dp?.route, isSouth)) {
+    } else if (r.ar && touches(r.ar.route, isSouth) && !touches(r.ar.route, isWest) && !touches(r.dp?.route, isSouth)) {
       p = { dir: 'north', kind: 'northThrough', stopping: false, pass: r.ar.time - offFor('northThrough', r) * S, offset: offFor('northThrough', r), ev: r.ar };
     }
     if (p) passes.set(r.key, build(r, p, { sued: sued.get(r.key), hbf: r, karthaus: karthaus.get(r.key) }));

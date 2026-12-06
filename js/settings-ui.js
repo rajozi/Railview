@@ -132,7 +132,7 @@ function render() {
           <h2>Kalibrierung</h2>
           <p class="muted small">Versatz zwischen Fahrplanzeit und Vorbeifahrt – allgemein je Richtung und, sobald beobachtet, je Linie. Am einfachsten: Wenn ein Zug genau vor dem Fenster ist, auf „Zug am Fenster“ tippen – dann passt Railview den Wert selbst an.</p>
           <form data-form="offsets">
-            ${Object.keys(OFFSET_LABELS).map((k) => numField(OFFSET_LABELS[k], k, s.offsets[k], 0, 600, 's'))}
+            ${Object.keys(OFFSET_LABELS).map((k) => numField(OFFSET_LABELS[k], k, s.offsets[k], -120, 600, 's'))}
           </form>
           <button class="btn primary wide" data-act="tap">Zug am Fenster</button>
           ${calibStatus(s)}
@@ -161,7 +161,17 @@ function readForm(form) {
   const out = {};
   for (const input of form.querySelectorAll('input')) {
     if (input.type === 'file') continue;
-    out[input.name] = input.type === 'checkbox' ? input.checked : input.type === 'number' ? Number(input.value) : input.value.trim();
+    if (input.type === 'number') {
+      // Ungültige Zahlen nicht speichern: auf min/max begrenzen, leer/kaputt → Feld überspringen.
+      const v = Number(input.value);
+      if (input.value === '' || !Number.isFinite(v)) continue;
+      const min = input.min === '' ? -Infinity : Number(input.min);
+      const max = input.max === '' ? Infinity : Number(input.max);
+      out[input.name] = Math.min(max, Math.max(min, v));
+      input.value = out[input.name];
+      continue;
+    }
+    out[input.name] = input.type === 'checkbox' ? input.checked : input.value.trim();
   }
   return out;
 }
