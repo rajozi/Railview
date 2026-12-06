@@ -174,15 +174,14 @@ function techCard(t) {
   </div>`;
 }
 
-function routeCard(t, now, max = 7) {
-  const items = routeExcerpt(t.route, max);
+function routeCard(t, now) {
   return html`<div class="card route"><h2>Verlauf</h2>
-    ${items.map((x) => {
+    ${t.route.map((x) => {
       const past = x.time && x.time < now - 30 * S && !x.window;
-      const cls = x.window ? 'win' : past ? 'past' : '';
+      const cls = x.window ? 'win' : past ? 'past' : x.end ? 'end' : '';
       return html`<div class="stop ${cls}">
         <span class="dot"></span>
-        <span class="name">${x.gap ? '… ' : ''}${x.name}</span>
+        <span class="name">${x.viaAbove && x.via ? html`<span class="via-sub">über ${x.via}</span>` : ''}${x.name}${x.via && !x.viaAbove ? html`<span class="via-sub">über ${x.via}</span>` : ''}</span>
         <span class="time">${x.time ? (x.window ? '≈ ' : '') + hhmm(x.time) : ''}</span>
         <span class="delay">${x.cancelled ? 'fällt aus' : x.delay > 0 ? '+' + x.delay : ''}</span>
       </div>`;
@@ -228,7 +227,7 @@ function viewerSingle(vm, sel) {
     <section class="details">
       <div class="card photo-card">${photoBlock(t)}<div><div class="model-name">${modelFor(t.label)?.name || t.label}</div><div class="muted small">${modelFor(t.label) && photoUrl(modelFor(t.label)) ? '' : 'Foto in den Einstellungen hinterlegen'}</div></div></div>
       ${techCard(t)}
-      ${routeCard(t, vm.now, 5)}
+      ${routeCard(t, vm.now)}
     </section>
     ${nextChips(vm, sel.all.map((x) => x.key))}
   </main>`;

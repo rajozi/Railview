@@ -96,26 +96,40 @@ function viaText(list, dir) {
 }
 
 // Verlauf mit Fenster-Markierung und den Zeiten, die wir kennen (Trier Hbf, Trier Süd, Karthaus).
+// Verlauf ehrlich aufbauen: Die „über“-Liste von OpenBoards hat keine Zeiten und keine
+// verlässliche Reihenfolge. Deshalb nur Start, Ziel und die Bahnhöfe mit bekannten Zeiten
+// (Trier Hbf, Trier Süd, Karthaus) in geografischer Reihenfolge zeigen; alle übrigen Halte
+// als blasse Sammelzeile „über …“ auf der richtigen Seite des Fensters.
+const GEO = { [norm('Trier Hbf')]: 0, [norm('Trier Süd')]: 1, [norm('Karthaus')]: 3 }; // Fenster = 2
+
 function buildRoute(r, p, at) {
-  const names = [...(r.ar?.route || []), r.station, ...(r.dp?.route || [])];
-  const known = {};
+  const known = [];
   for (const rec of [at.hbf, at.sued, at.karthaus]) {
     if (!rec) continue;
     const ev = p.dir === 'south' ? rec.dp || rec.ar : rec.ar || rec.dp;
-    if (ev) known[norm(rec.station)] = { time: ev.time, delay: ev.delay, cancelled: ev.cancelled };
+    if (ev) known.push({ name: rec.station, time: ev.time, delay: ev.delay, cancelled: ev.cancelled, geo: GEO[norm(rec.station)] });
   }
-  const items = names.map((name) => ({ name, ...(known[norm(name)] || {}), window: false }));
-  // Fenster einfügen
-  let idx;
-  if (p.stopping) {
-    const i = items.findIndex((x) => norm(x.name) === norm('Trier Süd'));
-    idx = p.dir === 'south' ? i + 1 : i;
-  } else {
-    const i = items.findIndex((x) => norm(x.name) === norm('Trier Hbf'));
-    idx = p.dir === 'south' ? i + 1 : i;
-  }
-  if (idx < 0) idx = 0;
-  items.splice(idx, 0, { name: 'Fenster', time: p.pass, window: true });
+  const before = r.ar?.route || [];
+  const after = r.dp?.route || [];
+  const origin = before[0] || r.station;
+  const dest = after[after.length - 1] || r.station;
+  const isKnown = (n) => known.some((k) => norm(k.name) === norm(n)) || norm(n) in GEO;
+  const vias = (list, end) => [...new Set(list.filter((n) => !isKnown(n) && norm(n) !== norm(end)))];
+  const viaBefore = vias(before, origin);
+  const viaAfter = vias(after, dest);
+
+  // Nach Fahrtrichtung sortieren: stadtauswärts Hbf → Süd → Fenster → Karthaus, stadteinwärts umgekehrt.
+  const dirSign = p.dir === 'south' ? 1 : -1;
+  const chain = [...known, { name: 'Fenster', time: p.pass, window: true, geo: 2 }]
+    .sort((a, b) => dirSign * (a.geo - b.geo));
+
+  // „über …“ als Unterzeile an Start bzw. Ziel – spart Zeilen in der Karte.
+  const items = [];
+  if (!isKnown(origin)) items.push({ name: origin, end: true, via: viaBefore.join(' · ') });
+  else if (viaBefore.length) chain[0] = { ...chain[0], viaAbove: viaBefore.join(' · ') };
+  items.push(...chain);
+  if (!isKnown(dest)) items.push({ name: dest, end: true, via: viaAfter.join(' · '), viaAbove: true });
+  else if (viaAfter.length) items[items.length - 1] = { ...items[items.length - 1], via: viaAfter.join(' · ') };
   return items;
 }
 

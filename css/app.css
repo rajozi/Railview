@@ -293,3 +293,9 @@ h1, h2, p { margin: 0; }
 .picker-opt.unknown { border-style: dashed; }
 .missing-lines { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; margin: .4rem 0 .8rem; }
 .backup-msg:empty { display: none; }
+
+/* Verlauf: Halte ohne Zeit als blasse Sammelzeile */
+.route .stop.via .name { color: var(--muted); font-size: .82rem; font-style: italic; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.route .stop.via .dot { border-style: dotted; opacity: .5; }
+.route .stop .name { min-width: 0; }
+.route .via-sub { display: block; color: var(--muted); font-size: .72rem; font-style: italic; font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
