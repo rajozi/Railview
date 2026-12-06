@@ -1,0 +1,249 @@
+// Einstellungen als Vollbild-Overlay. Alles wird nur auf diesem iPad gespeichert.
+import { OFFSET_LABELS, DEFAULT_SETTINGS } from './config.js';
+import { getModels, saveModel, deleteModel, modelLines, photoUrl, shrinkImage, loadUnknownTrains, clearUnknownTrains } from './store.js';
+import { html, raw } from './ui.js';
+
+const el = document.getElementById('settings');
+let ctx = null;
+let editing = null; // Modell-ID, die gerade bearbeitet wird ('new' für neu)
+
+export function openSettings(options) {
+  ctx = options;
+  editing = null;
+  el.hidden = false;
+  render();
+}
+
+function close() {
+  el.hidden = true;
+  el.innerHTML = '';
+  ctx.onClose();
+}
+
+function field(label, name, value, attrs = '') {
+  return html`<label class="field"><span>${label}</span><input name="${name}" value="${value ?? ''}" ${raw(attrs)}></label>`;
+}
+
+function numField(label, name, value, min, max, unit) {
+  return html`<label class="field num"><span>${label}</span><span class="numwrap"><input name="${name}" type="number" inputmode="numeric" min="${min}" max="${max}" value="${value}"><em>${unit}</em></span></label>`;
+}
+
+function modelEditor(m) {
+  const url = photoUrl(m);
+  return html`<form class="model-edit" data-id="${m.id || 'new'}">
+    <div class="model-edit-photo">
+      ${url ? html`<img src="${url}" alt="">` : html`<div class="photo-empty">Kein Foto</div>`}
+      <label class="btn small">Foto wählen<input type="file" name="photo" accept="image/*" hidden></label>
+    </div>
+    <div class="grid2">
+      ${field('Name', 'name', m.name)}
+      ${field('Linien (mit Komma)', 'lines', m.lines)}
+      ${field('Bauart', 'kind', m.kind)}
+      ${field('Betreiber', 'operator', m.operator)}
+      ${field('Höchstgeschw. (km/h)', 'vmax', m.vmax)}
+      ${field('Strom', 'power', m.power)}
+    </div>
+    ${field('Notiz', 'note', m.note)}
+    <div class="row-actions">
+      <button type="submit" class="btn primary">Speichern</button>
+      <button type="button" class="btn" data-act="cancel">Abbrechen</button>
+      ${m.id ? html`<button type="button" class="btn danger" data-act="delete">Löschen</button>` : ''}
+    </div>
+  </form>`;
+}
+
+const fmtTime = (ms) => new Date(ms).toLocaleString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+
+// Gespeicherte Beobachtungen je Fall: zeigt, dass die Kalibrierung wirklich gespeichert ist.
+function calibStatus(s) {
+  const obs = s.calibObs || {};
+  return html`<div class="calib-status">
+    <h3>Gespeicherte Beobachtungen</h3>
+    ${Object.keys(OFFSET_LABELS).map((k) => {
+      const list = obs[k] || [];
+      const def = DEFAULT_SETTINGS.offsets[k];
+      return html`<div class="calib-row">
+        <span>${OFFSET_LABELS[k]}</span>
+        <b>${s.offsets[k]} s</b>
+        <span class="muted small">${list.length
+          ? `${list.length} Beobachtung${list.length === 1 ? '' : 'en'}: ${list.join(', ')} s · Startwert ${def} s`
+          : `noch keine Beobachtung · Startwert ${def} s`}</span>
+      </div>`;
+    })}
+    <button class="btn small" data-act="reset-calib">Kalibrierung zurücksetzen</button>
+  </div>`;
+}
+
+function unknownTrains() {
+  const list = loadUnknownTrains();
+  const d0 = new Date(); d0.setHours(0, 0, 0, 0);
+  const today = list.filter((x) => x >= d0.getTime()).length;
+  return html`<section class="card">
+    <h2>Unbekannte Züge</h2>
+    <p class="muted small">Mit „Zug am Fenster“ notiert, als kein Zug im Fahrplan erwartet war – vermutlich Güter- oder Sonderzüge. Heute: ${today}, insgesamt: ${list.length}.</p>
+    ${list.length ? html`<ul class="unknown-list">${list.slice(-12).reverse().map((ms) => html`<li>${fmtTime(ms)}</li>`)}</ul>
+      <button class="btn small" data-act="clear-unknown">Liste leeren</button>` : html`<p class="muted">Noch keine notiert.</p>`}
+  </section>`;
+}
+
+function render() {
+  const s = ctx.settings;
+  const models = getModels();
+  el.innerHTML = html`<div class="settings-panel">
+    <header class="settings-head"><h1>Einstellungen</h1><button class="btn primary" data-act="close">Fertig</button></header>
+    <div class="settings-body">
+      <div class="settings-col">
+        <section class="card">
+          <h2>Zugang</h2>
+          <form data-form="access">
+            ${field('DB Client-ID', 'dbClientId', s.dbClientId, 'autocomplete="off" autocapitalize="off" spellcheck="false"')}
+            ${field('DB API-Key', 'dbApiKey', s.dbApiKey, 'type="password" autocomplete="off"')}
+            ${field('mobiliteit.lu-Schlüssel (optional)', 'luxKey', s.luxKey, 'type="password" autocomplete="off"')}
+            <label class="check"><input type="checkbox" name="demo" ${raw(s.demo ? 'checked' : '')}> Demo-Daten statt Live-Daten</label>
+          </form>
+          <p class="muted small">Die Schlüssel bleiben nur auf diesem iPad gespeichert.</p>
+        </section>
+        <section class="card">
+          <h2>Anzeige</h2>
+          <form data-form="display" class="grid2">
+            ${numField('Zug zeigen ab … vorher', 'before', s.before, 0, 10, 'min')}
+            ${numField('… bis nach der Vorbeifahrt', 'after', s.after, 0, 10, 'min')}
+            ${numField('Fest auf einem Zug ±', 'lockSec', s.lockSec, 0, 120, 's')}
+            ${numField('Wechsel zwischen Zügen', 'rotateTrainsSec', s.rotateTrainsSec, 3, 60, 's')}
+            ${numField('Ruhe-Screens wechseln', 'rotateIdleSec', s.rotateIdleSec, 5, 300, 's')}
+          </form>
+        </section>
+        <section class="card">
+          <h2>Kalibrierung</h2>
+          <p class="muted small">Versatz zwischen Fahrplanzeit und Vorbeifahrt. Am einfachsten: Wenn ein Zug genau vor dem Fenster ist, auf „Zug am Fenster“ tippen – dann passt Railview den Wert selbst an.</p>
+          <form data-form="offsets">
+            ${Object.keys(OFFSET_LABELS).map((k) => numField(OFFSET_LABELS[k], k, s.offsets[k], 0, 600, 's'))}
+          </form>
+          <button class="btn primary wide" data-act="tap">Zug am Fenster</button>
+          ${calibStatus(s)}
+        </section>
+        ${unknownTrains()}
+      </div>
+      <div class="settings-col">
+        <section class="card">
+          <div class="section-head"><h2>Zugmodelle &amp; Fotos</h2><button class="btn small" data-act="new">+ Modell</button></div>
+          <p class="muted small">Ein Modell gilt für die eingetragenen Linien, z. B. „RE 11“ oder „RB 71, RB 82“.</p>
+          ${editing === 'new' ? modelEditor({}) : ''}
+          ${models.map((m) => (editing === m.id ? modelEditor(m) : html`<div class="model-row">
+            <div class="thumb">${photoUrl(m) ? html`<img src="${photoUrl(m)}" alt="">` : html`<span>kein Foto</span>`}</div>
+            <div class="model-text"><b>${m.name || 'Ohne Namen'}</b><span class="muted small">${modelLines(m).join(', ') || 'keine Linie'}${m.note ? ' · ' + m.note : ''}</span></div>
+            <button class="btn small" data-act="edit" data-id="${m.id}">Bearbeiten</button>
+          </div>`))}
+          ${!models.length && editing !== 'new' ? html`<p class="muted">Noch keine Modelle.</p>` : ''}
+        </section>
+      </div>
+    </div>
+  </div>`.s;
+}
+
+function readForm(form) {
+  const out = {};
+  for (const input of form.querySelectorAll('input')) {
+    if (input.type === 'file') continue;
+    out[input.name] = input.type === 'checkbox' ? input.checked : input.type === 'number' ? Number(input.value) : input.value.trim();
+  }
+  return out;
+}
+
+el.addEventListener('change', async (e) => {
+  const form = e.target.closest('form[data-form]');
+  if (!form) {
+    // Foto im Modell-Editor
+    if (e.target.name === 'photo' && e.target.files?.[0]) {
+      const editForm = e.target.closest('form.model-edit');
+      editForm.dataset.pending = 'busy';
+      editForm._photo = await shrinkImage(e.target.files[0]);
+      editForm.dataset.pending = 'done';
+      const sb = editForm.querySelector('button[type="submit"]');
+      if (sb) sb.textContent = 'Speichern';
+      const box = editForm.querySelector('.model-edit-photo');
+      const img = box.querySelector('img') || document.createElement('img');
+      img.src = URL.createObjectURL(editForm._photo);
+      box.querySelector('.photo-empty')?.replaceWith(img);
+      if (!img.isConnected) box.prepend(img);
+    }
+    return;
+  }
+  const values = readForm(form);
+  const s = ctx.settings;
+  if (form.dataset.form === 'access') {
+    ctx.settings = { ...s, ...values };
+    ctx.onChange(ctx.settings, { refetch: true });
+  } else if (form.dataset.form === 'display') {
+    ctx.settings = { ...s, ...values };
+    ctx.onChange(ctx.settings);
+  } else if (form.dataset.form === 'offsets') {
+    ctx.settings = { ...s, offsets: { ...s.offsets, ...values } };
+    ctx.onChange(ctx.settings);
+  }
+});
+
+el.addEventListener('submit', async (e) => {
+  const form = e.target.closest('form.model-edit');
+  if (!form) return;
+  e.preventDefault();
+  const id = form.dataset.id;
+  const existing = getModels().find((m) => m.id === id) || {};
+  const btn = form.querySelector('button[type="submit"]');
+  if (form.dataset.pending === 'busy') {
+    btn.textContent = 'Foto wird noch verkleinert …';
+    return;
+  }
+  const model = { ...existing, ...readForm(form) };
+  if (id === 'new') delete model.id;
+  if (form._photo) model.photo = form._photo;
+  btn.disabled = true;
+  btn.textContent = 'Speichert …';
+  try {
+    await saveModel(model);
+    editing = null;
+    render();
+  } catch (err) {
+    btn.disabled = false;
+    btn.textContent = 'Speichern';
+    let msg = form.querySelector('.save-error');
+    if (!msg) {
+      msg = document.createElement('p');
+      msg.className = 'save-error';
+      form.querySelector('.row-actions').after(msg);
+    }
+    msg.textContent = `Speichern fehlgeschlagen: ${err?.message || err}. Bitte Screenshot an Fabian.`;
+  }
+});
+
+el.addEventListener('click', async (e) => {
+  const btn = e.target.closest('[data-act]');
+  if (!btn) return;
+  const act = btn.dataset.act;
+  if (act === 'close') close();
+  else if (act === 'new') { editing = 'new'; render(); }
+  else if (act === 'edit') { editing = btn.dataset.id; render(); }
+  else if (act === 'cancel') { editing = null; render(); }
+  else if (act === 'delete') {
+    const id = btn.closest('form').dataset.id;
+    if (confirm('Dieses Modell wirklich löschen?')) {
+      await deleteModel(id);
+      editing = null;
+      render();
+    }
+  } else if (act === 'tap') {
+    ctx.onCalibrate();
+    render();
+  } else if (act === 'reset-calib') {
+    if (!confirm('Kalibrierung auf die Startwerte zurücksetzen?')) return;
+    ctx.settings = { ...ctx.settings, offsets: { ...DEFAULT_SETTINGS.offsets }, calibObs: {} };
+    ctx.onChange(ctx.settings);
+    render();
+  } else if (act === 'clear-unknown') {
+    if (!confirm('Liste der unbekannten Züge leeren?')) return;
+    clearUnknownTrains();
+    render();
+    // Kalibrierung ändert die Versatzwerte – Formular neu zeichnen
+    setTimeout(render, 50);
+  }
+});

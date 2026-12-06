@@ -1,0 +1,9 @@
+{
+  "name": "Railview",
+  "short_name": "Railview",
+  "start_url": "./",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#0B0E12",
+  "theme_color": "#0B0E12"
+}
