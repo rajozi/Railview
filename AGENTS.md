@@ -2,7 +2,7 @@
 
 Diese Datei richtet sich an Codex (und andere Coding-Agenten). Sie beschreibt Zweck, Aufbau, Datenquellen, Annahmen und offene Punkte. Für Bedienung und Einrichtung durch den Bewohner siehe `LIESMICH.md`.
 
-Stand: 6.12.2026. Gebaut mit Claude Code, übergeben an den Besitzer des Repositorys (`rajozi`).
+Stand: 14.12.2026. Gebaut mit Claude Code, übergeben an den Besitzer des Repositorys (`rajozi`).
 
 ## Zweck
 
@@ -89,6 +89,15 @@ Hinweis: `--virtual-time-budget` liefert leere Bilder, nicht verwenden.
   - Wie OpenBoards Ausfälle markiert, ist **nicht verifiziert**. `isCancelled()` prüft mehrere mögliche Felder.
 - Die alte DB-Timetables-API ist für neue Abos geschlossen (Abschaltung ca. Mitte 2027); sie wird nicht mehr verwendet.
 
+## Datenquelle: Luxemburg (mobiliteit.lu / ATP)
+
+- HAFAS-ReST `https://cdt.hafas.de/opendata/apiserver`, Schlüssel als `accessId`, CORS erlaubt. Dokumentiert sind **nur** `departureBoard` und `location.nearbystops`; `location.name` und `journeyDetail` antworten mit 404. Zeiten der Zwischenhalte gäbe es evtl. über `departureBoard` mit `passlist=1` (ungetestet).
+- Haltestelle wird über die Koordinaten der Gare Centrale gesucht, Ersatzwert `200405060` (nicht amtlich bestätigt).
+- An der Gare Centrale halten viele Busse: Einmal pro Stunde wird alles geholt und aus `Product.cls` die Bitmaske der Zugklassen gelernt, sonst nur mit `products=<Maske>` abgefragt. Abruf alle 2 Minuten.
+- Fensterzeit: passende deutsche Prognose (`matchLuxPass`, Zugnummer oder Zeitnähe), sonst Abfahrt + 42 min mit „≈“. Richtung Wittlich nur mit Prognose (mögliche Fahrt über die Weststrecke).
+- **`errorText` nie anzeigen oder speichern**: Die API wiederholt darin den Schlüssel im Klartext.
+- Lizenz der Daten: CC BY 4.0, Administration des transports publics.
+
 ## Streckenmodell (`trains.js`, `config.js`)
 
 Logisch, nicht maßstäblich: `Trier Hbf ── Trier Süd ── FENSTER ── Abzweig ─┬─ Saar: Karthaus · Konz · Saarburg · Perl · Saarbrücken …` und `└─ Lux: Kreuz Konz · Igel · Wasserbillig · Luxembourg`.
@@ -139,7 +148,7 @@ Startbibliothek der Zugmodelle: `SEED_MODELS` in `config.js`. Änderungen dort m
 ## Offene Punkte / Ideen (priorisiert)
 
 1. **Automatische Tests** für `computePasses`, `pickViewer`, `buildRoute` und Kalibrierung (z. B. mit `node --test` und aufgezeichneten OpenBoards-Antworten; die Diagnose in den Einstellungen kann Rohdaten als Datei teilen).
-2. **Luxemburg** (mobiliteit.lu, kostenloser Schlüssel per Mail an opendata-api@atp.etat.lu): Tafel Luxembourg Gare (bereits vorbereitet in `fetchLuxembourg`, ohne Schlüssel bleibt sie leer), Fensterzeit aktuell pauschal Abfahrt + 42 min → besser mit der deutschen Prognose abgleichen. Die HAFAS-Fahrtdetails liefern alle Halte mit Echtzeit → echte Zeiten im Verlauf für RE 11.
+2. **Luxemburg live prüfen**: Feldnamen stammen aus dem HAFAS-Schema und wurden nur mit simulierten Antworten getestet. Diagnose-Datei („Rohdaten“) enthält Beispiele echter Einträge. Danach ggf. `LUX_TRAIN`, `parseLuxDeparture` und `matchLuxPass` anpassen.
 3. **„DB 11“ statt „RE 11“**: Bei CFL-Zügen kommt als Zugart offenbar „DB“. Die Startbibliothek fängt das ab; sauber wäre eine Korrektur der Anzeige anhand einer echten API-Antwort.
 4. **Live prüfen:** Ausfall-Kennzeichnung, Ast-Zuordnung Saar/Lux, ob Ankunfts-`via` die vorherigen Halte enthält, lange Gleisnamen („13 Nord“).
 5. **Güterzüge**: keine offenen Daten. Die notierten „unbekannten Züge“ sind die Grundlage für eine spätere Statistik.

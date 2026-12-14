@@ -225,45 +225,114 @@ export async function lookupEva() {
 }
 
 // ---------- Luxemburg (mobiliteit.lu) ----------
+// HAFAS-ReST der ATP. Laut Doku gibt es nur departureBoard und location.nearbystops
+// (kein location.name, kein journeyDetail). CORS ist erlaubt (geprüft 14.12.2026).
 
-let luxStopId = null;
+const LUX_GARE = { lat: 49.5999, lon: 6.1342, fallbackId: '200405060' }; // Luxembourg, Gare Centrale
+const LUX_TRAIN = /^(RE|RB|IC|ICE|EC|TER|TGV|IR|TRN|CRE|CRB|D|EN|NJ|Train|Zug)\b/i;
+const lux = { key: '', stopId: null, at: 0, data: null, mask: 0, maskAt: 0 };
 
 async function luxGet(path, settings) {
-  const sep = path.includes('?') ? '&' : '?';
-  const res = await fetch(`${LUX_BASE}${path}${sep}accessId=${encodeURIComponent(settings.luxKey)}&format=json&lang=de`);
-  if (!res.ok) throw new ApiError(`Luxemburg-API ${res.status}`, res.status);
-  return res.json();
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 15000);
+  let res;
+  let body = null;
+  try {
+    res = await fetch(`${LUX_BASE}${path}&accessId=${encodeURIComponent(settings.luxKey)}&format=json&lang=de`, { signal: ctrl.signal });
+    body = await res.json().catch(() => null);
+  } catch (e) {
+    throw new ApiError(e.name === 'AbortError' ? 'Luxemburg antwortet nicht' : 'Luxemburg nicht erreichbar', 0);
+  } finally {
+    clearTimeout(timer);
+  }
+  if (body?.errorCode === 'SVC_NO_RESULT') return {};
+  if (!res.ok || body?.errorCode) {
+    // Nie errorText anzeigen: Die API wiederholt darin den Schlüssel im Klartext.
+    const auth = res.status === 401 || res.status === 403 || body?.errorCode === 'API_AUTH';
+    throw new ApiError(auth ? 'Luxemburg-Schlüssel prüfen' : `Luxemburg-API ${res.status}${body?.errorCode ? ` (${body.errorCode})` : ''}`, res.status);
+  }
+  return body || {};
+}
+
+async function luxStop(settings) {
+  if (lux.stopId) return lux.stopId;
+  const loc = await luxGet(`/location.nearbystops?originCoordLat=${LUX_GARE.lat}&originCoordLong=${LUX_GARE.lon}&r=500&maxNo=50`, settings);
+  const list = (loc.stopLocationOrCoordLocation || []).map((x) => x.StopLocation).filter(Boolean);
+  const hit = list.find((x) => /^luxembourg,\s*gare centrale$/i.test((x.name || '').trim())) || list.find((x) => /gare centrale/i.test(x.name || ''));
+  lux.stopId = hit?.extId || hit?.id || LUX_GARE.fallbackId;
+  return lux.stopId;
+}
+
+const luxProduct = (d) => d.ProductAtStop || (Array.isArray(d.Product) ? d.Product[0] : d.Product) || {};
+const luxIsTrain = (d) => {
+  const p = luxProduct(d);
+  return LUX_TRAIN.test((p.catOut || '').trim()) || /\b(zug|train)\b/i.test(p.catOutL || '');
+};
+
+// Eine Abfahrt in das Format der Tafel umwandeln.
+export function parseLuxDeparture(d) {
+  const p = luxProduct(d);
+  const cat = (p.catOut || '').trim();
+  const line = String(p.line || p.displayNumber || '').trim();
+  const toMs = (date, time) => (date && time ? new Date(`${date}T${time}`).getTime() : null);
+  const pt = toMs(d.date, d.time);
+  const ct = toMs(d.rtDate || d.date, d.rtTime);
+  const label = !line ? (d.name || cat || '?').trim() : /^[A-Z]/i.test(line) ? line.replace(/^([A-Z]+)\s*(\d)/i, '$1 $2') : `${cat} ${line}`.trim();
+  return {
+    label: label.replace(/\s+/g, ' '),
+    cat,
+    num: String(p.num || '').trim(),
+    dest: d.direction || '',
+    time: ct ?? pt,
+    pt,
+    delay: ct && pt ? Math.max(0, Math.round((ct - pt) / 60000)) : 0,
+    rt: ct !== null, // ohne rtTime liegt keine Echtzeit vor → „nur Fahrplan“
+    platform: String(d.rtTrack || d.track || d.rtPlatform?.text || d.platform?.text || '').trim(),
+    cancelled: d.cancelled === true,
+  };
 }
 
 export async function fetchLuxembourg(settings) {
-  if (!luxStopId) {
-    const loc = await luxGet('/location.name?input=' + encodeURIComponent('Luxembourg, Gare Centrale') + '&type=S&maxNo=5', settings);
-    const list = (loc.stopLocationOrCoordLocation || []).map((x) => x.StopLocation).filter(Boolean);
-    const hit = list.find((s) => /gare/i.test(s.name) && /luxembourg/i.test(s.name)) || list[0];
-    if (!hit) throw new ApiError('Luxembourg Gare nicht gefunden', 404);
-    luxStopId = hit.extId || hit.id;
+  if (lux.key !== settings.luxKey) Object.assign(lux, { key: settings.luxKey, stopId: null, at: 0, data: null, mask: 0, maskAt: 0 });
+  if (lux.data && Date.now() - lux.at < 110 * 1000) return lux.data; // alle 2 Minuten reicht
+  const diag = { at: Date.now(), windows: 1, ok: 0, stale: 0, empty: 0, entries: { ar: 0, dp: 0, skipped: 0 }, error: '', perWindow: [], raw: [] };
+  diagnostics['Luxembourg Gare'] = diag;
+  try {
+    const id = await luxStop(settings);
+    // An der Gare Centrale halten sehr viele Busse. Einmal pro Stunde alles holen und daraus lernen,
+    // welche Produktklassen (Bitmaske „cls“) Züge sind; dazwischen nur diese Klassen abfragen.
+    const learn = !lux.mask || Date.now() - lux.maskAt > 3600 * 1000;
+    const res = await luxGet(`/departureBoard?id=${encodeURIComponent(id)}&duration=120${learn ? '' : `&products=${lux.mask}`}`, settings);
+    const all = [].concat(res.Departure || []);
+    const trains = all.filter(luxIsTrain);
+    if (learn) {
+      for (const d of trains) lux.mask |= Number(luxProduct(d).cls) || 0;
+      lux.maskAt = Date.now();
+    }
+    const out = trains.map(parseLuxDeparture).filter((d) => d.time);
+    const times = out.map((d) => d.pt).filter(Boolean).sort((a, b) => a - b);
+    diag.ok = 1;
+    diag.entries.dp = out.length;
+    diag.entries.skipped = all.length - trains.length;
+    diag.perWindow = [{ kind: 'dp', start: Date.now(), n: out.length, first: times[0] || null, last: times[times.length - 1] || null, failed: false }];
+    // Rohdaten für die Diagnose-Datei: wenige Beispiele, Schlüssel sicherheitshalber entfernt.
+    const sample = JSON.stringify([...trains.slice(0, 15), ...all.filter((d) => !luxIsTrain(d)).slice(0, 3)]);
+    diag.raw = [{ kind: 'dp', data: JSON.parse(sample.split(settings.luxKey).join('***')) }];
+    lux.data = out;
+    lux.at = Date.now();
+    return out;
+  } catch (e) {
+    diag.error = e.message;
+    throw e;
   }
-  const data = await luxGet(`/departureBoard?id=${encodeURIComponent(luxStopId)}&duration=120&maxJourneys=30`, settings);
-  const deps = data.Departure || [];
-  const toMs = (date, time) => (date && time ? new Date(`${date}T${time}`).getTime() : null);
-  return deps
-    .map((d) => {
-      const prod = (Array.isArray(d.Product) ? d.Product[0] : d.Product) || {};
-      const cat = (prod.catOut || '').trim();
-      const line = (prod.line || prod.displayNumber || '').trim();
-      const pt = toMs(d.date, d.time);
-      const ct = toMs(d.rtDate || d.date, d.rtTime);
-      return {
-        label: (cat && line ? `${cat} ${line}` : (d.name || '').trim()) || '?',
-        cat,
-        dest: d.direction || '',
-        time: ct ?? pt,
-        pt,
-        delay: ct && pt ? Math.round((ct - pt) / 60000) : 0,
-        platform: d.rtTrack || d.track || '',
-        cancelled: d.cancelled === true || d.reachable === false,
-        isTrain: /^(RE|RB|IC|ICE|EC|TER|TGV|IR|TRN|CRE|CRB)/i.test(cat) || !!d.ProductAtStop?.catOutL?.match(/zug|train/i),
-      };
-    })
-    .filter((d) => d.time && d.isTrain);
+}
+
+// Passende deutsche Prognose zu einer Abfahrt in Luxembourg suchen (Zug kommt ca. 42 min später am Fenster vorbei).
+export function matchLuxPass(d, passes) {
+  const cands = passes.filter((p) => p.dir === 'north' && /^lux/i.test(p.origin || ''));
+  const expected = d.time + 42 * 60 * 1000;
+  const near = (p, min) => Math.abs(p.pass - expected) <= min * 60 * 1000;
+  return cands.find((p) => d.num && p.num === d.num && near(p, 60))
+    || cands.filter((p) => near(p, 12)).sort((a, b) => Math.abs(a.pass - expected) - Math.abs(b.pass - expected))[0]
+    || null;
 }

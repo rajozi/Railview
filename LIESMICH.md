@@ -14,7 +14,7 @@ Zeigt auf dem iPad die Züge, die vor dem Wohnzimmerfenster (Moselstrecke zwisch
    - Auf <https://developers.deutschebahn.com> registrieren.
    - Eine Anwendung anlegen, dort die API **„OpenBoards“** abonnieren (kostenloser Plan; nicht die kostenpflichtigen RIS::Boards).
    - In Railview: Zahnrad → *Zugang* → **Client-ID** und **API-Key** eintragen.
-2. **Luxemburg-Tafel** (optional): Schlüssel per E-Mail bei opendata-api@atp.etat.lu anfragen und unter *Zugang* eintragen. Ohne Schlüssel bleibt die Tafel leer.
+2. **Luxemburg-Tafel** (optional): Schlüssel per E-Mail bei opendata-api@atp.etat.lu anfragen und unter Zahnrad → *Zugang* → „mobiliteit.lu-Schlüssel“ eintragen. Ohne Schlüssel bleibt die Tafel leer. Den Schlüssel nie ins Repository schreiben. Daten: Administration des transports publics, CC BY 4.0.
 3. **Aufs iPad**: In Safari diese Adresse öffnen:
    - `https://rajozi.github.io/Railview/`
 

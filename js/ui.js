@@ -1,6 +1,7 @@
 // Darstellung: erzeugt HTML für die Screens und aktualisiert laufende Werte (Countdown, Position) pro Sekunde.
 import { STRIP, BRANCHES, TRACK_INFO, lineColor } from './config.js';
-import { routeExcerpt, stripPosition, trainState } from './trains.js';
+import { matchLuxPass } from './api.js';
+import { stripPosition, trainState } from './trains.js';
 import { modelFor, photoUrl } from './store.js';
 
 const S = 1000;
@@ -341,18 +342,23 @@ function luxBoard(vm) {
       </div>`; // bewusst leer, bis ein mobiliteit.lu-Schlüssel eingetragen ist (Hinweis steht in LIESMICH)
   }
   const rows = (vm.lux.departures || [])
-    .filter((d) => d.time >= vm.now - 60 * S)
+    .filter((d) => d.time >= vm.now - 60 * S && d.time <= vm.now + 120 * 60 * S)
     .sort((a, b) => (a.pt ?? a.time) - (b.pt ?? b.time))
-    .slice(0, 8)
+    .slice(0, 20)
     .map((d) => {
-      const passes = /trier|koblenz|wittlich/i.test(d.dest);
-      const pass = d.time + 42 * 60 * S;
+      // Fensterzeit: deutsche Prognose, sobald vorhanden; sonst grob Abfahrt + 42 min („≈“).
+      // Züge Richtung Wittlich nur mit Prognose: Sie können über die Weststrecke fahren.
+      const match = d.cancelled ? null : matchLuxPass(d, vm.passes);
+      const guess = !match && !d.cancelled && /trier|koblenz/i.test(d.dest) && !/trier.?west/i.test(d.dest);
+      const st = delayState(d);
       return {
-        time: hhmm(d.pt ?? d.time), state: d.cancelled ? 'fällt aus' : d.delay > 0 ? `+${d.delay} min` : 'pünktlich', bad: d.cancelled || d.delay > 0,
-        label: d.label, cat: d.cat, dest: d.dest, via: '', platform: d.platform, win: passes ? '≈ ' + hhmm(pass) : '', passes, soon: false,
+        time: hhmm(d.pt ?? d.time), state: st.text, bad: st.cls === 'bad',
+        label: d.label, cat: d.cat, dest: d.dest, via: '', platform: d.platform,
+        win: match ? hhmm(match.pass) : guess ? '≈ ' + hhmm(d.time + 42 * 60 * S) : '',
+        passes: !!match || guess, soon: false,
       };
     });
-  return board('Luxembourg', vm.lux.error ? `Fehler: ${vm.lux.error}` : 'Gare Centrale', rows, 'Nur Züge Richtung Trier/Koblenz kommen später am Fenster vorbei (≈ 40 min nach Abfahrt).');
+  return board('Luxembourg', vm.lux.error || 'Gare Centrale · nächste 2 Stunden', rows, '', true);
 }
 
 function idleHubs(vm) {
